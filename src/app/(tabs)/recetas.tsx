@@ -1,8 +1,8 @@
 import { useLocalSearchParams, useScrollToTop } from 'expo-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { FlatList, Pressable, Text, TextInput, View } from 'react-native';
+import { FlatList, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { BotonFiltros, PanelFiltros, rotulo, type Elegidos, type Lista } from '../../components/FiltrosRecetas';
+import { BotonFiltros, PanelFiltros, Pastillas, pastillasDe, type Elegidos, type Lista } from '../../components/Filtros';
 import { TarjetaReceta } from '../../components/TarjetaReceta';
 import { Icono, Texto, Titular } from '../../components/ui';
 import { buscar } from '../../lib/compartido/buscar';
@@ -51,12 +51,9 @@ export default function Recetas() {
   }, [recetas, q, elegidos, video, idioma]);
 
   const activos = Object.values(elegidos).reduce((n, v) => n + v.length, 0) + (video ? 1 : 0);
-  // Lo elegido, en pastillas debajo del buscador, para quitarlo con un toque.
-  const pastillas: { clave: string; texto: string; quitar: () => void }[] = [
-    ...listas.flatMap((l) => (elegidos[l.id] ?? []).map((v) => ({
-      clave: `${l.id}-${v}`, texto: rotulo(l, [v]),
-      quitar: () => setElegidos((e) => ({ ...e, [l.id]: e[l.id].filter((x) => x !== v) })),
-    }))),
+  const cambiar = (id: string, v: string[]) => setElegidos((e) => ({ ...e, [id]: v }));
+  const pastillas = [
+    ...pastillasDe(listas, elegidos, cambiar),
     ...(video ? [{ clave: 'video', texto: t.recetas.soloVideo, quitar: () => setVideo(false) }] : []),
   ];
   const borrarTodo = () => { setElegidos(VACIO); setVideo(false); };
@@ -82,22 +79,7 @@ export default function Recetas() {
               </View>
               <BotonFiltros texto={t.recetas.filtros} activos={activos} onPress={() => setPanel(true)} />
             </View>
-            {pastillas.length ? (
-              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
-                {pastillas.map((p) => (
-                  <Pressable key={p.clave} onPress={p.quitar} accessibilityRole="button" accessibilityLabel={`${t.recetas.quitar} ${p.texto}`}
-                    style={{ flexDirection: 'row', alignItems: 'center', gap: 6, borderRadius: 999, paddingVertical: 6, paddingHorizontal: 12, backgroundColor: color.beige }}>
-                    <Text style={{ fontFamily: letra.textoExtra, fontSize: 14, color: color.cassis }}>{p.texto}</Text>
-                    <Icono nombre="cerrar" tam={14} grosor={3} />
-                  </Pressable>
-                ))}
-                {pastillas.length > 1 ? (
-                  <Pressable onPress={borrarTodo} accessibilityRole="button" style={{ padding: 6 }}>
-                    <Text style={{ fontFamily: letra.textoExtra, fontSize: 14, color: color.cassis, textDecorationLine: 'underline' }}>{t.recetas.borrar}</Text>
-                  </Pressable>
-                ) : null}
-              </View>
-            ) : null}
+            <Pastillas items={pastillas} quitar={t.recetas.quitar} borrar={t.recetas.borrar} onBorrar={borrarTodo} />
           </View>
         }
         ListEmptyComponent={<Texto tono={color.gris}>{t.recetas.ninguna}</Texto>}
@@ -105,7 +87,7 @@ export default function Recetas() {
       />
       <PanelFiltros
         visible={panel} onCerrar={() => setPanel(false)} titulo={t.recetas.filtros} cerrar={t.recetas.cerrar}
-        listas={listas} elegidos={elegidos} onCambiar={(id, v) => setElegidos((e) => ({ ...e, [id]: v }))}
+        listas={listas} elegidos={elegidos} onCambiar={cambiar}
         soloVideo={t.recetas.soloVideo} video={video} onVideo={setVideo}
         ver={t.recetas.ver(lista.length)} borrar={t.recetas.borrar} onBorrar={borrarTodo} activos={activos}
       />

@@ -1,4 +1,4 @@
-// Filtros de Recetas, igual que en la web: un botón "Filtros" abre un panel desde abajo
+// Filtros de Recetas y del mapa, igual que en la web: un botón "Filtros" abre un panel desde abajo
 // con las listas cerradas (Destilado, Cómo lo quieres, Dificultad, Ocasión). Se abre una a la vez,
 // cada una muestra lo elegido sin abrirla y se puede marcar más de una opción.
 // Dentro de una lista vale cualquiera de lo marcado; entre listas, todas a la vez.
@@ -45,7 +45,7 @@ function Casilla({ marcada }: { marcada: boolean }) {
 export function PanelFiltros({ visible, onCerrar, titulo, cerrar, listas, elegidos, onCambiar, soloVideo, video, onVideo, ver, borrar, onBorrar, activos }: {
   visible: boolean; onCerrar: () => void; titulo: string; cerrar: string;
   listas: Lista[]; elegidos: Elegidos; onCambiar: (id: string, valores: string[]) => void;
-  soloVideo: string; video: boolean; onVideo: (v: boolean) => void;
+  soloVideo?: string; video?: boolean; onVideo?: (v: boolean) => void;
   ver: string; borrar: string; onBorrar: () => void; activos: number;
 }) {
   const insets = useSafeAreaInsets();
@@ -97,11 +97,11 @@ export function PanelFiltros({ visible, onCerrar, titulo, cerrar, listas, elegid
                 </View>
               );
             })}
-            <Pressable onPress={() => onVideo(!video)} accessibilityRole="checkbox" accessibilityState={{ checked: video }}
+            {soloVideo && onVideo ? <Pressable onPress={() => onVideo(!video)} accessibilityRole="checkbox" accessibilityState={{ checked: video }}
               style={{ minHeight: 50, borderRadius: 999, borderWidth: 2, borderColor: color.cassis, backgroundColor: video ? color.cassis : color.blanco, paddingHorizontal: 18, flexDirection: 'row', alignItems: 'center', gap: 10 }}>
               <Icono nombre="play" tam={16} tono={video ? color.wasabi : color.cassis} relleno={video ? color.wasabi : color.cassis} />
               <Text style={{ fontFamily: letra.textoExtra, fontSize: 15, color: video ? color.wasabi : color.cassis }}>{soloVideo}</Text>
-            </Pressable>
+            </Pressable> : null}
           </ScrollView>
           <View style={{ gap: 6, marginTop: 12 }}>
             <Boton onPress={onCerrar}>{ver}</Boton>
@@ -115,4 +115,34 @@ export function PanelFiltros({ visible, onCerrar, titulo, cerrar, listas, elegid
       </View>
     </Modal>
   );
+}
+
+// Lo elegido, en pastillas debajo del buscador, para quitarlo con un toque.
+export type Pastilla = { clave: string; texto: string; quitar: () => void };
+export function Pastillas({ items, quitar, borrar, onBorrar }: { items: Pastilla[]; quitar: string; borrar: string; onBorrar: () => void }) {
+  if (!items.length) return null;
+  return (
+    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
+      {items.map((p) => (
+        <Pressable key={p.clave} onPress={p.quitar} accessibilityRole="button" accessibilityLabel={`${quitar} ${p.texto}`}
+          style={{ flexDirection: 'row', alignItems: 'center', gap: 6, borderRadius: 999, paddingVertical: 6, paddingHorizontal: 12, backgroundColor: color.beige }}>
+          <Text style={{ fontFamily: letra.textoExtra, fontSize: 14, color: color.cassis }}>{p.texto}</Text>
+          <Icono nombre="cerrar" tam={14} grosor={3} />
+        </Pressable>
+      ))}
+      {items.length > 1 ? (
+        <Pressable onPress={onBorrar} accessibilityRole="button" style={{ padding: 6 }}>
+          <Text style={{ fontFamily: letra.textoExtra, fontSize: 14, color: color.cassis, textDecorationLine: 'underline' }}>{borrar}</Text>
+        </Pressable>
+      ) : null}
+    </View>
+  );
+}
+
+// Pastillas a partir de las listas y lo elegido en cada una.
+export function pastillasDe(listas: Lista[], elegidos: Elegidos, cambiar: (id: string, v: string[]) => void): Pastilla[] {
+  return listas.flatMap((l) => (elegidos[l.id] ?? []).map((v) => ({
+    clave: `${l.id}-${v}`, texto: rotulo(l, [v]),
+    quitar: () => cambiar(l.id, (elegidos[l.id] ?? []).filter((x) => x !== v)),
+  })));
 }
