@@ -1,29 +1,62 @@
 import { useLocalSearchParams, useScrollToTop } from 'expo-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { FlatList, ScrollView, TextInput, View } from 'react-native';
+import { FlatList, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { BotonFiltros, PanelFiltros, Pastillas, pastillasDe, type Elegidos, type Lista } from '../../components/Filtros';
 import { TarjetaReceta } from '../../components/TarjetaReceta';
-import { Chip, Icono, Texto, Titular } from '../../components/ui';
+import { Icono, Texto, Titular } from '../../components/ui';
 import { buscar } from '../../lib/compartido/buscar';
-import { DESTILADOS } from '../../lib/compartido/tipos';
+import { NOMBRE_SABOR, SABORES, sabores } from '../../lib/compartido/sabores';
+import { DESTILADOS, DIFICULTADES } from '../../lib/compartido/tipos';
 import { useEstado } from '../../lib/estado';
 import { valor } from '../../lib/textos';
 import { color, letra } from '../../lib/tema';
 
+const VACIO: Elegidos = { destilado: [], sabor: [], dificultad: [], ocasion: [] };
 
 export default function Recetas() {
   const { t, idioma, recetas } = useEstado();
   const [q, setQ] = useState('');
+  // ?d= llega desde Inicio ("Por destilado") y deja ese destilado elegido.
   const { d } = useLocalSearchParams<{ d?: string }>();
-  const [dest, setDest] = useState<string | null>(d ?? null);
-  useEffect(() => { if (d) setDest(d); }, [d]);
+  const [elegidos, setElegidos] = useState<Elegidos>({ ...VACIO, destilado: d ? [d] : [] });
+  const [video, setVideo] = useState(false);
+  const [panel, setPanel] = useState(false);
+  useEffect(() => { if (d) setElegidos((e) => ({ ...e, destilado: [d] })); }, [d]);
   const ref = useRef<FlatList<(typeof recetas)[number]>>(null);
   useScrollToTop(ref);
-  const presentes = DESTILADOS.filter((d) => recetas.some((r) => r.destilado === d));
+
+  const ocasionDe = (r: (typeof recetas)[number]) => (idioma === 'en' ? r.ocasion_en ?? r.ocasion : r.ocasion) ?? '';
+  const listas: Lista[] = useMemo(() => {
+    const dest = DESTILADOS.filter((x) => recetas.some((r) => r.destilado === x));
+    const ocas = [...new Set(recetas.map(ocasionDe).filter(Boolean))];
+    return [
+      { id: 'destilado', nombre: t.recetas.destilado, opciones: dest.map((x) => ({ valor: x, texto: valor(x, idioma) })) },
+      { id: 'sabor', nombre: t.recetas.sabor, opciones: SABORES.map((x) => ({ valor: x, texto: NOMBRE_SABOR[idioma][x] })) },
+      { id: 'dificultad', nombre: t.recetas.dificultad, opciones: DIFICULTADES.map((x) => ({ valor: x, texto: valor(x, idioma) })) },
+      ...(ocas.length ? [{ id: 'ocasion', nombre: t.recetas.ocasion, opciones: ocas.map((o) => ({ valor: o, texto: o })) }] : []),
+    ];
+  }, [recetas, idioma, t]);
+
   const lista = useMemo(() => {
-    const base = recetas.filter((r) => !dest || r.destilado === dest);
+    const { destilado, sabor, dificultad, ocasion } = elegidos;
+    // Dentro de un filtro, cualquiera de lo elegido (Ron o Tequila); los sabores se suman (cítrico y refrescante). Igual que la web.
+    const base = recetas.filter((r) =>
+      (!destilado.length || destilado.includes(r.destilado)) &&
+      (!dificultad.length || dificultad.includes(r.dificultad)) &&
+      (!ocasion.length || ocasion.includes(ocasionDe(r))) &&
+      (!video || !!r.video_url) &&
+      (!sabor.length || sabor.every((x) => (sabores(r) as string[]).includes(x))));
     return buscar(q, base, (r) => ({ nombre: r.nombre, alias: r.alias, extra: [r.destilado, valor(r.destilado, idioma), ...r.ingredientes.map((i) => i.ingrediente)].join(' ') }));
-  }, [recetas, q, dest, idioma]);
+  }, [recetas, q, elegidos, video, idioma]);
+
+  const activos = Object.values(elegidos).reduce((n, v) => n + v.length, 0) + (video ? 1 : 0);
+  const cambiar = (id: string, v: string[]) => setElegidos((e) => ({ ...e, [id]: v }));
+  const pastillas = [
+    ...pastillasDe(listas, elegidos, cambiar),
+    ...(video ? [{ clave: 'video', texto: t.recetas.soloVideo, quitar: () => setVideo(false) }] : []),
+  ];
+  const borrarTodo = () => { setElegidos(VACIO); setVideo(false); };
 
   return (
     <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: color.crema }}>
@@ -38,21 +71,25 @@ export default function Recetas() {
         ListHeaderComponent={
           <View style={{ gap: 14, marginBottom: 4 }}>
             <Titular>{t.recetas.titulo}</Titular>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 50, paddingHorizontal: 16, borderRadius: 999, borderWidth: 2, borderColor: color.cassis, backgroundColor: color.blanco }}>
-              <Icono nombre="recetas" tam={20} />
-              <TextInput value={q} onChangeText={setQ} placeholder={t.recetas.buscar} placeholderTextColor={color.gris} accessibilityLabel={t.recetas.buscar}
-                style={{ flex: 1, fontFamily: letra.texto, fontSize: 15, color: color.cassis, paddingVertical: 10 }} returnKeyType="search" />
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+              <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 50, paddingHorizontal: 16, borderRadius: 999, borderWidth: 2, borderColor: color.cassis, backgroundColor: color.blanco }}>
+                <Icono nombre="recetas" tam={20} />
+                <TextInput value={q} onChangeText={setQ} placeholder={t.recetas.buscar} placeholderTextColor={color.gris} accessibilityLabel={t.recetas.buscar}
+                  style={{ flex: 1, fontFamily: letra.texto, fontSize: 15, color: color.cassis, paddingVertical: 10 }} returnKeyType="search" />
+              </View>
+              <BotonFiltros texto={t.recetas.filtros} activos={activos} onPress={() => setPanel(true)} />
             </View>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }} style={{ marginHorizontal: -20 }}>
-              <View style={{ width: 12 }} />
-              <Chip texto={t.recetas.todos} activo={!dest} onPress={() => setDest(null)} />
-              {presentes.map((d) => <Chip key={d} texto={valor(d, idioma)} activo={dest === d} onPress={() => setDest(dest === d ? null : d)} />)}
-              <View style={{ width: 12 }} />
-            </ScrollView>
+            <Pastillas items={pastillas} quitar={t.recetas.quitar} borrar={t.recetas.borrar} onBorrar={borrarTodo} />
           </View>
         }
         ListEmptyComponent={<Texto tono={color.gris}>{t.recetas.ninguna}</Texto>}
         renderItem={({ item }) => <TarjetaReceta r={item} />}
+      />
+      <PanelFiltros
+        visible={panel} onCerrar={() => setPanel(false)} titulo={t.recetas.filtros} cerrar={t.recetas.cerrar}
+        listas={listas} elegidos={elegidos} onCambiar={cambiar}
+        soloVideo={t.recetas.soloVideo} video={video} onVideo={setVideo}
+        ver={t.recetas.ver(lista.length)} borrar={t.recetas.borrar} onBorrar={borrarTodo} activos={activos}
       />
     </SafeAreaView>
   );
